@@ -11,6 +11,8 @@ Pour y jouer sur téléphone, active GitHub Pages sur la branche `main` (Setting
 
 ## Ce que contient le jeu
 
+- **30 niveaux** : chaque niveau a un parcours fixe qui mène à un portail, et trois médailles à gagner (arriver, ramasser 60 % des étoiles, atteindre un combo). Finir un niveau débloque le suivant.
+- **Mode infini** : le parcours sans fin, avec record.
 - **Combo** : partir en moins de trois quarts de tour fait monter le multiplicateur (jusqu'à ×10).
 - **Fièvre** : à partir du combo ×5, les étoiles sont attirées vers la comète et l'ambiance s'emballe.
 - **Secteurs** : toutes les 15 planètes, une nouvelle nébuleuse, une nouvelle palette et 5 étoiles offertes.
@@ -27,4 +29,4 @@ La progression est gardée dans le navigateur (`localStorage`, clé `fronde.v1`)
 node tools/autopilot.js 30
 ```
 
-Un pilote automatique joue 30 parties sans navigateur et échoue si la logique casse ou si le parcours n'est plus jouable.
+Un pilote automatique termine les 30 niveaux puis joue 30 parties infinies, sans navigateur. Il échoue si la logique casse, si un niveau n'est pas finissable ou si son parcours change d'un essai à l'autre.

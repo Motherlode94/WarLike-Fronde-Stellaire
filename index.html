@@ -59,6 +59,13 @@ canvas{display:block;width:100%;height:100%}
 #skins button.lock{opacity:.6}
 #go{background:var(--acc);color:#1a1300;border:0;border-radius:18px;font-family:var(--display);font-size:18px;font-weight:900;padding:15px 40px;box-shadow:0 0 30px rgba(255,207,74,.45);animation:breathe 1.3s ease-in-out infinite alternate}
 @keyframes breathe{to{transform:scale(1.06);box-shadow:0 0 44px rgba(255,207,74,.7)}}
+#sub .ok{color:#6dffa8;font-weight:600}
+#alt{background:rgba(13,20,48,.78);border:1px solid var(--line);border-radius:14px;font-weight:800;font-size:14px;padding:10px 22px}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:4px}
+#grid button{background:#0d1533;border:2px solid var(--line);border-radius:10px;padding:6px 0 4px;font-family:var(--display);font-weight:900;font-size:13px;line-height:1.1}
+#grid button small{display:block;font-family:var(--body);font-size:9px;letter-spacing:1px;color:var(--acc);font-weight:600;margin-top:2px}
+#grid button.cur{border-color:var(--acc)}
+#grid button:disabled{opacity:.35;cursor:default}
 #tip{color:var(--dim);font-size:12px;margin-top:-6px}
 </style>
 </head>
@@ -67,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
   <canvas id="c"></canvas>
   <div id="hud">
     <div><div id="score">0</div><div id="combo"></div></div>
-    <div id="right"><div>★ <span id="stars">0</span></div><small>Record <span id="best">0</span></small>
+    <div id="right"><div>★ <span id="stars">0</span></div><small id="info">Record 0</small>
       <div id="btns"><button id="mute" type="button">Son : oui</button><button id="pause" type="button">Pause</button></div></div>
   </div>
   <div id="banner"><b id="ban1"></b><span id="ban2"></span></div>
@@ -75,9 +82,11 @@ canvas{display:block;width:100%;height:100%}
     <h1 id="title">Fronde <span>Stellaire</span></h1>
     <div id="big" hidden>0</div>
     <div id="rec"></div>
-    <p id="sub">Touche l'écran (ou Espace) pour te lancer vers la planète suivante. Pars vite : la mèche brûle, et les départs rapides font monter le combo.</p>
+    <p id="sub">Touche l'écran (ou Espace) pour te lancer vers la planète suivante. Pars vite : la mèche brûle, et les départs rapides font monter le combo. Dans chaque niveau, rejoins le portail.</p>
     <button id="go" type="button">Jouer</button>
     <div id="tip">ou touche n'importe où</div>
+    <button id="alt" type="button">Mode infini</button>
+    <div class="card"><h2><span>Niveaux</span><span id="medals"></span></h2><div id="grid"></div></div>
     <div class="card"><h2><span id="rankName">Cadet</span><span id="rankNext"></span></h2><div id="bar"><div id="fill"></div></div><div id="goal"></div></div>
     <div class="card"><h2><span>Missions</span><span id="streak"></span></h2><div id="mis"></div></div>
     <div id="skins"></div>
@@ -88,7 +97,11 @@ canvas{display:block;width:100%;height:100%}
 const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d');
 const WW=400,TAU=Math.PI*2;          // largeur du monde fixe : même jeu sur tous les écrans
-const rnd=(a,b)=>a+Math.random()*(b-a);
+let rng=Math.random;                 // remplacé par un tirage à graine pendant la création d'un niveau
+const rnd=(a,b)=>a+rng()*(b-a);
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const LV_MAX=30;
+const comboTarget=l=>Math.min(8,3+Math.floor(l/4));
 
 const SKINS=[
   {n:'Braise',c:'#ffcf4a',cost:0},{n:'Givre',c:'#6fe3ff',cost:15},{n:'Jade',c:'#6dffa8',cost:40},
@@ -102,7 +115,7 @@ const xpNeed=n=>25*n*(n+1);
 function rankOf(xp){let l=0;while(xp>=xpNeed(l+1))l++;return l}
 
 /* ---------- sauvegarde (clé et champs historiques conservés) ---------- */
-let save={best:0,stars:0,skin:0,own:[0],mute:false,mis:[],misDone:0,bestIdx:0,xp:0,day:'',streak:0};
+let save={best:0,stars:0,skin:0,own:[0],mute:false,mis:[],misDone:0,bestIdx:0,xp:0,day:'',streak:0,lv:{},lvMax:1};
 try{const s=JSON.parse(localStorage.getItem('fronde.v1')||'null');if(s)save=Object.assign(save,s)}catch(e){}
 function store(){try{localStorage.setItem('fronde.v1',JSON.stringify(save))}catch(e){}}
 window.claude?.hot?.snapshot?.(()=>save);
@@ -157,7 +170,7 @@ function planetSprite(p){
   const ringCol=`hsla(${p.h+30},70%,80%,.75)`;
   if(p.ring){g.strokeStyle=ringCol;g.lineWidth=3;g.beginPath();g.ellipse(0,0,R*1.9,R*.5,-.35,Math.PI,TAU);g.stroke()}
   const gr=g.createRadialGradient(-R*.35,-R*.4,R*.1,0,0,R);
-  gr.addColorStop(0,p.gold?'#fff8d0':`hsl(${p.h},95%,82%)`);gr.addColorStop(.55,p.col);gr.addColorStop(1,`hsl(${p.h},70%,${p.gold?30:18}%)`);
+  gr.addColorStop(0,p.goal?'#ffffff':p.gold?'#fff8d0':`hsl(${p.h},95%,82%)`);gr.addColorStop(.55,p.col);gr.addColorStop(1,`hsl(${p.h},70%,${p.gold?30:18}%)`);
   g.fillStyle=gr;g.beginPath();g.arc(0,0,R,0,TAU);g.fill();
   g.save();g.clip();
   if(p.kind){g.rotate(-.35);g.fillStyle='rgba(255,255,255,.13)';for(let k=0;k<3;k++)g.fillRect(-R*1.2,-R*.7+k*R*.55+rnd(-2,2),R*2.4,R*rnd(.1,.22));
@@ -176,6 +189,7 @@ function makeNebula(h){const c=document.createElement('canvas');c.width=200;c.he
 /* ---------- état de partie ---------- */
 let planets=null,stars,rocks,parts,rings,texts,trail,pl,camY=0,score=0,combo=0,comboMax=0,maxIdx=0,runStars=0,runGold=0,runSkips=0;
 let state='menu',paused=false,fever=false,deadAt=0,shake=0,flash=0,slowT=0,clock=0,topIdx=0,passedTop=false,recBeaten=false;
+let mode='inf',lvl=0,lvN=0,lvSect=0,lvStars=0,base=0,nextGo={m:'lv',n:1},altGo={m:'inf'};
 let neb=null,nebOld=null,nebFade=1,curSect=-1,shoot=null,shootIn=4,banTimer=0;
 const bgStars=[];for(let i=0;i<95;i++)bgStars.push({x:Math.random()*WW,y:Math.random()*1400,s:Math.random()*1.8+.5,d:Math.random()*.55+.08,tw:rnd(.6,2.6),ph:Math.random()*6});
 
@@ -188,33 +202,44 @@ function setFever(v){if(v===fever)return;fever=v;
   if(v){banner('Fièvre !','Les étoiles viennent à toi');flash=.5;buzz(40)}}
 
 function addPlanet(){
-  const prev=planets[planets.length-1],i=planets.length,inf=sectInfo(sectOf(i));
+  // d : difficulté. En niveau, elle part plus haut selon le numéro du niveau.
+  const prev=planets[planets.length-1],i=planets.length,d=i+base,inf=sectInfo(mode==='lv'?lvSect:sectOf(i));
   let x=WW/2,y=0;
-  if(prev){y=prev.y-rnd(150,Math.min(215,170+i*2));do{x=rnd(62,WW-62)}while(Math.abs(x-prev.x)<45)}
-  const orb=Math.max(34,52-i*.4),gold=i>3&&Math.random()<.12,h=gold?46:(inf.h+140+(i%6)*27)%360;
-  const p={i,x,y,orb,r:orb*.45,h,gold,col:gold?'#ffcf4a':`hsl(${h},78%,60%)`,kind:Math.random()<.5?1:0,ring:!gold&&Math.random()<.25,
-    fuseMax:Math.max(2.5,5.2-i*.06),fuse:0,seen:i===0,spin:Math.random()*6,
-    vx:(i>8&&Math.random()<.35)?rnd(22,Math.min(60,22+i))*(Math.random()<.5?-1:1):0};
+  if(prev){y=prev.y-rnd(150,Math.min(215,170+d*2));do{x=rnd(62,WW-62)}while(Math.abs(x-prev.x)<45)}
+  const goal=mode==='lv'&&i===lvN-1;
+  const orb=goal?56:Math.max(34,52-d*.4),gold=!goal&&i>3&&rng()<.12,h=goal?190:gold?46:(inf.h+140+(i%6)*27)%360;
+  const p={i,x,y,orb,r:orb*.45,h,gold,goal,col:goal?'#bff4ff':gold?'#ffcf4a':`hsl(${h},78%,60%)`,kind:rng()<.5?1:0,ring:!gold&&!goal&&rng()<.25,
+    fuseMax:Math.max(2.5,5.2-d*.06),fuse:0,seen:i===0,spin:rng()*6,
+    vx:(!goal&&i>0&&d>8&&rng()<.35)?rnd(22,Math.min(60,22+d))*(rng()<.5?-1:1):0};
   p.fuse=p.fuseMax;planetSprite(p);planets.push(p);
   if(!prev)return;
-  const mx=(prev.x+x)/2,my=(prev.y+y)/2,roll=Math.random();
-  if(i>5&&roll<.07)stars.push({x:mx+rnd(-20,20),y:my+rnd(-15,15),got:false,shield:true});
+  const mx=(prev.x+x)/2,my=(prev.y+y)/2,roll=rng();
+  if(d>5&&i>2&&roll<.07)stars.push({x:mx+rnd(-20,20),y:my+rnd(-15,15),got:false,shield:true});
   else if(roll<.6)stars.push({x:mx+rnd(-25,25),y:my+rnd(-15,15),got:false});
-  else if(i>12&&roll<.9){const hx=mx+rnd(38,70)*(Math.random()<.5?-1:1);if(hx>20&&hx<WW-20)rocks.push({x:hx,y:my+rnd(-10,10),a:Math.random()*6})}
+  else if(d>12&&i>1&&roll<.9){
+    // Astéroïde posé au bord du couloir de tir, jamais dedans : il punit un tir raté sans bloquer le passage.
+    const L=Math.hypot(x-prev.x,y-prev.y),off=((prev.orb+orb)/2+15+rnd(6,30))*(rng()<.5?-1:1),hx=mx-(y-prev.y)/L*off,hy=my+(x-prev.x)/L*off;
+    if(hx>20&&hx<WW-20)rocks.push({x:hx,y:hy,a:rng()*6})}
 }
-const speed=()=>300+Math.min(maxIdx*4,150);
-function start(){
+const speed=()=>300+Math.min((maxIdx+base)*4,150);
+function start(m,n){
   audio();
+  mode=m==='lv'?'lv':'inf';lvl=mode==='lv'?Math.max(1,Math.min(LV_MAX,n||1)):0;
+  lvSect=Math.floor((lvl-1)/5);base=mode==='lv'?(lvl-1)*2.5:0;lvN=mode==='lv'?Math.min(45,Math.round(9+lvl*1.5)):0;lvStars=0;
   planets=[];stars=[];rocks=[];parts=[];rings=[];texts=[];trail=[];
   score=0;combo=0;comboMax=0;maxIdx=0;runStars=0;runGold=0;runSkips=0;shake=0;flash=0;slowT=0;paused=false;fever=false;
-  topIdx=save.bestIdx||0;passedTop=false;recBeaten=false;
-  neb=null;enterSector(0,false);
-  for(let k=0;k<8;k++)addPlanet();
+  topIdx=mode==='inf'?(save.bestIdx||0):0;passedTop=false;recBeaten=false;
+  neb=null;enterSector(mode==='lv'?lvSect:0,false);
+  if(mode==='lv'){rng=mulberry(lvl*7919+13);for(let k=0;k<lvN;k++)addPlanet();rng=Math.random;   // même parcours à chaque essai
+    lvStars=stars.filter(s=>!s.shield).length;
+    banner('Niveau '+lvl,(lvN-1)+' planètes jusqu\'au portail')}
+  else for(let k=0;k<8;k++)addPlanet();
   pl={mode:'orbit',p:planets[0],ang:-Math.PI/2,dir:1,x:planets[0].x,y:planets[0].y-planets[0].orb,vx:0,vy:0,t:0,swept:0,quick:false,from:null,shield:false};
   camY=planets[0].y-HW*.62;state='play';$('ov').hidden=true;$('pause').textContent='Pause';hud();
 }
 function hud(pop){
-  $('score').textContent=score;$('stars').textContent=save.stars;$('best').textContent=save.best;
+  $('score').textContent=score;$('stars').textContent=save.stars;
+  $('info').textContent=mode==='lv'&&planets?'Niveau '+lvl+' · '+(maxIdx+1)+'/'+lvN:'Record '+save.best;
   const c=$('combo');c.textContent=combo>0?'Combo ×'+(combo+1):'';c.classList.toggle('fever',fever);
   if(pop){const s=$('score');s.classList.remove('pop');void s.offsetWidth;s.classList.add('pop')}
 }
@@ -243,24 +268,38 @@ function capture(q){
   shake=Math.min(9,3+combo);if(combo>=2)slowT=.06;
   note(Math.min(combo,14)+(q.gold?2:0));buzz(10+Math.min(combo,6)*3);
   setFever(combo>=4);
-  const s=sectOf(maxIdx);if(s!==curSect)enterSector(s,true);
+  const s=mode==='lv'?lvSect:sectOf(maxIdx);if(s!==curSect)enterSector(s,true);
   if(topIdx>0&&!passedTop&&maxIdx>topIdx){passedTop=true;flash=.5;say(q.x,q.y+q.orb+26,'Nouveau sommet !','#6fe3ff',true);note(10,.5)}
-  if(save.best>0&&!recBeaten&&score>save.best){recBeaten=true;banner('Record battu !','Chaque point compte, maintenant');flash=.6;note(12,.6);note(14,.7)}
-  while(planets.length<maxIdx+8)addPlanet();
+  if(mode==='inf'&&save.best>0&&!recBeaten&&score>save.best){recBeaten=true;banner('Record battu !','Chaque point compte, maintenant');flash=.6;note(12,.6);note(14,.7)}
+  if(mode==='inf')while(planets.length<maxIdx+8)addPlanet();
   hud(true);
+  if(q.goal)finish(true);
 }
 function die(why){
   if(state!=='play')return;
   if(pl.shield){pl.shield=false;const q=planets[maxIdx];q.dead=false;q.fuse=q.fuseMax;combo=0;setFever(false);
     pl.mode='orbit';pl.p=q;pl.ang=-Math.PI/2;pl.dir=1;pl.swept=0;pl.x=q.x;pl.y=q.y-q.orb;trail=[];
     burst(pl.x,pl.y,'#6fe3ff',26,210);ring(pl.x,pl.y,'#6fe3ff',70);say(q.x,q.y-q.orb-16,'Bouclier !','#6fe3ff',true);tone(330,.3,'sine',.12,660);shake=8;hud();return}
-  state='dead';deadAt=performance.now();shake=16;flash=.45;setFever(false);
-  burst(pl.x,pl.y,skinCol(),46,300);ring(pl.x,pl.y,'#ff4d5e',90);tone(300,.6,'sawtooth',.13,55);buzz(70);
-  const oldBest=save.best,rec=score>oldBest,oldRank=rankOf(save.xp);
-  if(rec)save.best=score;save.bestIdx=Math.max(save.bestIdx||0,maxIdx);save.xp+=score;
+  finish(false,why);
+}
+function finish(win,why){
+  state=win?'won':'dead';deadAt=performance.now();setFever(false);
+  if(win){flash=.6;shake=6;ring(pl.p.x,pl.p.y,'#ffffff',170);buzz(80);note(7,.4);note(10,.5);note(14,.9);
+    ['#ffcf4a','#6fe3ff','#6dffa8','#ff6fd0','#ffffff'].forEach(c=>burst(pl.p.x+rnd(-70,70),pl.p.y+rnd(-70,70),c,26,240))}
+  else{shake=16;flash=.45;burst(pl.x,pl.y,skinCol(),46,300);ring(pl.x,pl.y,'#ff4d5e',90);tone(300,.6,'sawtooth',.13,55);buzz(70)}
+  const oldBest=save.best,rec=mode==='inf'&&score>oldBest,oldRank=rankOf(save.xp);
+  if(rec)save.best=score;if(mode==='inf')save.bestIdx=Math.max(save.bestIdx||0,maxIdx);save.xp+=score;
+  let goals=null,medals=0,newMedals=0;
+  if(mode==='lv'){const need=Math.max(1,Math.ceil(lvStars*.6)),ct=comboTarget(lvl);
+    goals=[{t:'Atteindre le portail',ok:win},
+      {t:'Ramasser '+need+' étoile'+(need>1?'s':'')+' ('+runStars+'/'+need+')',ok:win&&(runStars>=need||lvStars===0)},
+      {t:'Atteindre le combo ×'+ct+' (×'+(comboMax+1)+')',ok:win&&comboMax+1>=ct}];
+    medals=goals.filter(g=>g.ok).length;
+    if(win){save.lv=save.lv||{};const before=save.lv[lvl]||0;newMedals=Math.max(0,medals-before);save.lv[lvl]=Math.max(before,medals);
+      save.stars+=newMedals*5;if(lvl<LV_MAX)save.lvMax=Math.max(save.lvMax||1,lvl+1)}}
   const up=rankOf(save.xp)-oldRank;if(up>0)save.stars+=10*up;
   const done=checkMissions();store();hud();
-  setTimeout(()=>overUI({rec,oldBest,why,done,up}),550);
+  setTimeout(()=>overUI({win,rec,oldBest,why,done,up,goals,medals,newMedals}),win?900:550);
 }
 
 function update(dt){
@@ -331,6 +370,9 @@ function draw(){
     ctx.setLineDash([4,7]);ctx.strokeStyle=cur?'rgba(255,255,255,.5)':'rgba(255,255,255,.2)';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.arc(p.x,p.y,p.orb,p.spin*.4,p.spin*.4+TAU);ctx.stroke();ctx.setLineDash([]);
     ctx.drawImage(p.spr,p.x-p.half,p.y-p.half,p.half*2,p.half*2);
+    if(p.goal){ctx.strokeStyle='rgba(191,244,255,.9)';ctx.lineWidth=2.5;ctx.lineCap='round';
+      for(let k=0;k<3;k++){const a=clock*(1.5+k*.6)+k*2;ctx.beginPath();ctx.arc(p.x,p.y,p.r+8+k*7,a,a+2.2);ctx.stroke()}
+      ctx.fillStyle='#bff4ff';ctx.font='600 11px Unbounded,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('PORTAIL',p.x,p.y-p.orb-14)}
     if(cur&&(p.i>0||score>0)){const f=p.fuse/p.fuseMax,hot=f<.33;
       ctx.strokeStyle=hot?'#ff4d5e':'#ffcf4a';ctx.lineWidth=hot?5+Math.sin(clock*24):4;ctx.lineCap='round';
       ctx.beginPath();ctx.arc(p.x,p.y,p.r+7,-Math.PI/2,-Math.PI/2+TAU*f);ctx.stroke()}
@@ -386,6 +428,12 @@ function metaUI(done,up){
   $('streak').textContent=save.streak>1?'Série : '+save.streak+' jours':'';
   $('mis').innerHTML=(done||[]).map(m=>'<div class="ok">✓ '+MIS[m.k].t(m.n)+' : +'+m.r+' ★</div>').join('')+
     save.mis.map(m=>'<div>• '+MIS[m.k].t(m.n)+' <b>+'+m.r+' ★</b></div>').join('');
+  const cur=Math.min(save.lvMax||1,LV_MAX),lv=save.lv||{};let tot=0;const grid=$('grid');grid.innerHTML='';
+  for(let n=1;n<=LV_MAX;n++){const m=lv[n]||0;tot+=m;const b=document.createElement('button');b.type='button';
+    b.disabled=n>cur;b.className=n===cur?'cur':'';b.innerHTML=n+'<small>'+(n>cur?'·':'✦'.repeat(m)+'✧'.repeat(3-m))+'</small>';
+    b.setAttribute('aria-label','Niveau '+n+(n>cur?' verrouillé':', '+m+' médailles sur 3'));
+    b.addEventListener('click',e=>{e.stopPropagation();if(n<=cur&&canStart())start('lv',n)});grid.appendChild(b)}
+  $('medals').textContent='✦ '+tot+'/'+LV_MAX*3;
   const box=$('skins');box.innerHTML='';
   SKINS.forEach((s,i)=>{const b=document.createElement('button');b.type='button';const own=save.own.includes(i);
     b.className=(i===save.skin?'on ':'')+(own?'':'lock');
@@ -397,15 +445,26 @@ function metaUI(done,up){
     box.appendChild(b)});
 }
 function overUI(o){
-  $('ov').hidden=false;$('title').hidden=true;$('big').hidden=false;$('big').textContent=score;
-  const miss=o.oldBest-score+1;
-  $('rec').textContent=o.rec&&score>0?'Nouveau record !':(o.oldBest>0&&miss<=6?'Il te manquait '+miss+' point'+(miss>1?'s':'')+' pour battre ton record.':(o.why||''));
-  $('sub').textContent='★ '+runStars+' ramassée'+(runStars>1?'s':'')+' · secteur '+(sectOf(maxIdx)+1)+' · record '+save.best;
-  $('go').textContent='Rejouer';hud();metaUI(o.done,o.up);
-  if(o.rec&&score>0){note(7,.4);note(10,.5);note(14,.8)}
+  $('ov').hidden=false;$('title').hidden=true;$('big').hidden=false;
+  const cur=Math.min(save.lvMax||1,LV_MAX);
+  if(mode==='lv'){
+    $('big').textContent=o.win?'✦'.repeat(o.medals)+'✧'.repeat(3-o.medals):'Raté';
+    $('rec').textContent=o.win?'Niveau '+lvl+' terminé'+(o.newMedals?' · +'+o.newMedals*5+' ★':''):(o.why||'Perdu')+' · planète '+(maxIdx+1)+' sur '+lvN;
+    $('sub').innerHTML=o.goals.map(g=>'<span class="'+(g.ok?'ok':'')+'">'+(g.ok?'✓ ':'○ ')+g.t+'</span>').join('<br>');
+    const nxt=o.win&&lvl<LV_MAX;nextGo={m:'lv',n:nxt?lvl+1:lvl};altGo={m:'inf'};
+    $('go').textContent=nxt?'Niveau '+(lvl+1):o.win?'Rejouer':'Réessayer';$('alt').textContent='Mode infini';
+  }else{
+    $('big').textContent=score;const miss=o.oldBest-score+1;
+    $('rec').textContent=o.rec&&score>0?'Nouveau record !':(o.oldBest>0&&miss<=6?'Il te manquait '+miss+' point'+(miss>1?'s':'')+' pour battre ton record.':(o.why||''));
+    $('sub').textContent='★ '+runStars+' ramassée'+(runStars>1?'s':'')+' · secteur '+(sectOf(maxIdx)+1)+' · record '+save.best;
+    nextGo={m:'inf'};altGo={m:'lv',n:cur};$('go').textContent='Rejouer';$('alt').textContent='Niveau '+cur;
+    if(o.rec&&score>0){note(7,.4);note(10,.5);note(14,.8)}
+  }
+  hud();metaUI(o.done,o.up);
 }
-const canStart=()=>state!=='play'&&!(state==='dead'&&performance.now()-deadAt<650);
-function tryStart(){if(canStart())start()}
+const canStart=()=>state!=='play'&&!((state==='dead'||state==='won')&&performance.now()-deadAt<(state==='won'?1500:650));
+function tryStart(){if(canStart())start(nextGo.m,nextGo.n)}
+$('alt').addEventListener('click',e=>{e.stopPropagation();if(canStart())start(altGo.m,altGo.n)});
 $('go').addEventListener('click',e=>{e.stopPropagation();tryStart()});
 $('ov').addEventListener('click',tryStart);
 $('mute').addEventListener('pointerdown',e=>e.stopPropagation());
@@ -426,7 +485,8 @@ function daily(){const now=new Date(),today=dayKey(now);if(save.day===today)retu
   $('rec').textContent=save.streak>1?'Série de '+save.streak+' jours : +'+gift+' ★':'Cadeau du jour : +'+gift+' ★';
 }
 function boot(d){if(d&&typeof d.best==='number')save=Object.assign(save,d);
-  $('mute').textContent='Son : '+(save.mute?'non':'oui');fillMissions();daily();resize();neb=makeNebula(SECT[0].h);hud();metaUI();requestAnimationFrame(frame)}
+  $('mute').textContent='Son : '+(save.mute?'non':'oui');fillMissions();daily();resize();neb=makeNebula(SECT[0].h);
+  save.lv=save.lv||{};nextGo={m:'lv',n:Math.min(save.lvMax||1,LV_MAX)};$('go').textContent='Niveau '+nextGo.n;hud();metaUI();requestAnimationFrame(frame)}
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 </script>
 </body>
